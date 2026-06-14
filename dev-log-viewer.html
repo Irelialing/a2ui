@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dev Run Log</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#0a0a0a;color:#d4d4d4;font-family:Consolas,Monaco,'Courier New',monospace;font-size:11px;line-height:1.35}
+
+/* 整体布局：header + 日志区 + footer，撑满视口 */
+#app{display:flex;flex-direction:column;height:100vh}
+
+/* 顶栏 */
+header{background:#161616;border-bottom:1px solid #262626;padding:6px 12px;flex-shrink:0}
+header h1{font-size:13px;color:#e5e5e5;font-weight:600;margin-bottom:4px}
+.toolbar{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.btn{padding:2px 8px;font-size:10px;border:1px solid #333;border-radius:3px;cursor:pointer;background:#1a1a1a;color:#a3a3a3;transition:background .1s}
+.btn:hover{background:#262626}
+.btn.on{background:#0e4429;border-color:#16a34a;color:#4ade80}
+.btn.active{background:#1e3a5f;border-color:#2563eb;color:#60a5fa}
+.search{flex:1;min-width:120px;max-width:240px;padding:2px 6px;font-size:10px;background:#0a0a0a;border:1px solid #262626;border-radius:3px;color:#d4d4d4}
+.search:focus{outline:none;border-color:#2563eb}
+.sep{width:1px;height:14px;background:#262626;margin:0 2px}
+.stats{font-size:10px;color:#525252;margin-top:3px}
+.stats b{color:#a3a3a3;font-weight:600}
+.stats .c{color:#22d3ee}.stats .p{color:#c084fc}.stats .g{color:#4ade80}
+
+/* 日志区：flex:1 占满剩余空间，内部滚动 */
+#log-wrap{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;background:#0a0a0a}
+#log-wrap::-webkit-scrollbar{width:6px}
+#log-wrap::-webkit-scrollbar-track{background:#0a0a0a}
+#log-wrap::-webkit-scrollbar-thumb{background:#333;border-radius:3px}
+
+/* 日志行 */
+.l{padding:1px 10px;border-left:3px solid transparent;white-space:pre-wrap;word-break:break-all}
+.l:hover{background:#111}
+.l.ui{border-left-color:#06b6d4}
+.l.agent{border-left-color:#a855f7}
+.l.system{border-left-color:#22c55e}
+
+/* 时间戳高亮 */
+.t{color:#fbbf24;font-weight:700;background:rgba(251,191,36,.1);padding:0 4px;border-radius:2px;margin-right:4px}
+.p{font-weight:600;margin-right:3px}
+.p.ui{color:#22d3ee}.p.agent{color:#c084fc}.p.system{color:#4ade80}
+mark{background:#facc15;color:#000;padding:0 1px;border-radius:1px}
+
+/* 底栏 */
+footer{background:#161616;border-top:1px solid #262626;padding:3px 12px;font-size:10px;color:#404040;flex-shrink:0;display:flex;justify-content:space-between}
+
+/* 跳到底部按钮 */
+#go-bottom{position:fixed;bottom:24px;right:20px;width:36px;height:36px;border-radius:50%;background:#2563eb;color:#fff;border:none;cursor:pointer;font-size:16px;display:none;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.5);z-index:10}
+#go-bottom:hover{background:#1d4ed8}
+#go-bottom.show{display:flex}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Dev Run Log</h1>
+    <div class="toolbar">
+      <button class="btn active" data-f="all">全部</button>
+      <button class="btn" data-f="ui">UI</button>
+      <button class="btn" data-f="agent">Agent</button>
+      <button class="btn" data-f="system">系统</button>
+      <span class="sep"></span>
+      <input id="search" class="search" placeholder="搜索...">
+      <span class="sep"></span>
+      <button id="auto-btn" class="btn on">● 自动跟随</button>
+      <button id="pause-btn" class="btn">⏸ 暂停</button>
+      <button id="clear-btn" class="btn" style="color:#f87171">清空</button>
+    </div>
+    <div class="stats">总计 <b id="s-all">0</b> · UI <b class="c" id="s-ui">0</b> · Agent <b class="p" id="s-agent">0</b> · 系统 <b class="g" id="s-sys">0</b></div>
+  </header>
+
+  <div id="log-wrap"></div>
+
+  <footer>
+    <span>dev-run.log · 每 2s 轮询</span>
+    <span id="ts">-</span>
+  </footer>
+</div>
+
+<button id="go-bottom">↓</button>
+
+<script>
+// ===== 配置 =====
+const URL = './dev-run.log';
+const INTERVAL = 2000;
+const MAX = 5000;
+
+// ===== 状态 =====
+let filter = 'all';
+let search = '';
+let autoFollow = true;
+let paused = false;
+let lines = [];       // {process, content, timestamp}
+let fetched = 0;      // 已读取的字节数
+
+// ===== DOM =====
+const wrap = document.getElementById('log-wrap');
+const goBtn = document.getElementById('go-bottom');
+const autoBtn = document.getElementById('auto-btn');
+const pauseBtn = document.getElementById('pause-btn');
+const tsEl = document.getElementById('ts');
+
+// ===== 工具函数 =====
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+function parse(line) {
+  const m = line.match(/^\[([\d\-: .]+)\]\s*\[(\w+)\]\s*(.*)$/s);
+  if (m) return { timestamp: m[1], process: m[2].toLowerCase(), content: m[3] };
+  return { timestamp: '', process: 'system', content: line };
+}
+
+function hl(text, term) {
+  if (!term) return esc(text);
+  const safe = esc(text);
+  const re = new RegExp('(' + term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'gi');
+  return safe.replace(re, '<mark>$1</mark>');
+}
+
+function match(line) {
+  if (filter !== 'all' && line.process !== filter) return false;
+  if (search && !line.content.toLowerCase().includes(search.toLowerCase())) return false;
+  return true;
+}
+
+// ===== 核心：创建一行 DOM =====
+function makeLine(line) {
+  const div = document.createElement('div');
+  div.className = 'l ' + line.process;
+  const ts = line.timestamp ? '<span class="t">' + esc(line.timestamp) + '</span>' : '';
+  const pr = '<span class="p ' + line.process + '">[' + line.process + ']</span>';
+  div.innerHTML = ts + pr + hl(line.content, search);
+  return div;
+}
+
+// ===== 统计 =====
+function stats() {
+  let ui = 0, ag = 0, sy = 0;
+  for (const l of lines) { if (l.process === 'ui') ui++; else if (l.process === 'agent') ag++; else sy++; }
+  document.getElementById('s-all').textContent = lines.length;
+  document.getElementById('s-ui').textContent = ui;
+  document.getElementById('s-agent').textContent = ag;
+  document.getElementById('s-sys').textContent = sy;
+}
+
+// ===== 滚动到底部：最简单方式 =====
+function goBottom() {
+  // scrollHeight 是内容总高度，scrollTop 设为最大值即可
+  wrap.scrollTop = wrap.scrollHeight;
+}
+
+// ===== 添加一行 =====
+function addLine(line) {
+  lines.push(line);
+  if (lines.length > MAX) lines = lines.slice(-MAX);
+  if (match(line)) {
+    const el = makeLine(line);
+    wrap.appendChild(el);
+    // 自动跟随：新行追加后立即滚到底部
+    if (autoFollow) goBottom();
+  }
+  stats();
+}
+
+// ===== 全量重绘（切换过滤/搜索时） =====
+function redraw() {
+  // 清空
+  wrap.innerHTML = '';
+  const visible = lines.filter(match);
+  // 用 DocumentFragment 批量插入，减少重排
+  const frag = document.createDocumentFragment();
+  for (const line of visible) frag.appendChild(makeLine(line));
+  wrap.appendChild(frag);
+  stats();
+  // 重绘后滚到底部
+  goBottom();
+}
+
+// ===== 拉取日志 =====
+async function fetchLog() {
+  if (paused) return;
+  try {
+    const headers = {};
+    if (fetched > 0) headers['Range'] = 'bytes=' + fetched + '-';
+    const res = await fetch(URL, { headers, cache: 'no-store' });
+
+    if (!res.ok && res.status !== 206) throw new Error('HTTP ' + res.status);
+
+    const text = await res.text();
+    if (!text) return; // 无新内容
+
+    // 判断是否为增量响应
+    const isPartial = res.status === 206;
+
+    if (isPartial) {
+      // 增量：只处理新内容
+      const cr = res.headers.get('Content-Range');
+      if (cr) {
+        const total = cr.split('/')[1];
+        if (total && total !== '*') fetched = parseInt(total, 10);
+        else fetched += new Blob([text]).size;
+      } else {
+        fetched += new Blob([text]).size;
+      }
+      parseAndAdd(text);
+    } else {
+      // 全量（200）：需要去重，只处理新增的行
+      const totalSize = new Blob([text]).size;
+
+      if (fetched > 0 && totalSize >= fetched) {
+        // 文件变大了，只取新增部分
+        // 但我们拿到的 text 是完整文件，需要跳过已有行数
+        const newLinesCount = lines.length;
+        parseAndAdd(text, newLinesCount);
+      } else if (fetched > 0 && totalSize < fetched) {
+        // 文件被截断重建了（比如重启），重置状态
+        lines = [];
+        wrap.innerHTML = '';
+        fetched = 0;
+        parseAndAdd(text);
+      } else {
+        // 首次加载
+        parseAndAdd(text);
+      }
+      fetched = totalSize;
+    }
+
+    tsEl.textContent = new Date().toLocaleTimeString();
+  } catch (e) {
+    console.error('fetch error:', e);
+  }
+}
+
+// 解析文本并添加新行，skipLines 跳过前 N 行（用于全量响应去重）
+function parseAndAdd(text, skipLines = 0) {
+  if (!text) return;
+  let content = text;
+  if (content.charCodeAt(0) === 0xFEFF) content = content.slice(1);
+  const parts = content.split(/\r?\n/);
+  const partial = !content.endsWith('\n');
+  const toProcess = partial ? parts.slice(0, -1) : parts;
+  let added = 0;
+  for (const raw of toProcess) {
+    if (!raw.trim()) continue;
+    added++;
+    if (added <= skipLines) continue; // 跳过已有行
+    const p = parse(raw);
+    addLine({ process: p.process, content: p.content, timestamp: p.timestamp });
+  }
+}
+
+// ===== 事件绑定 =====
+
+// 过滤按钮
+document.querySelectorAll('[data-f]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    filter = btn.dataset.f;
+    document.querySelectorAll('[data-f]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    redraw();
+  });
+});
+
+// 搜索
+let st;
+document.getElementById('search').addEventListener('input', e => {
+  clearTimeout(st);
+  st = setTimeout(() => { search = e.target.value.trim(); redraw(); }, 200);
+});
+
+// 自动跟随
+autoBtn.addEventListener('click', () => {
+  autoFollow = !autoFollow;
+  autoBtn.textContent = autoFollow ? '● 自动跟随' : '○ 手动';
+  autoBtn.classList.toggle('on', autoFollow);
+  if (autoFollow) goBottom();
+});
+
+// 暂停
+pauseBtn.addEventListener('click', () => {
+  paused = !paused;
+  pauseBtn.textContent = paused ? '▶ 继续' : '⏸ 暂停';
+  pauseBtn.classList.toggle('on', paused);
+});
+
+// 清空
+document.getElementById('clear-btn').addEventListener('click', () => {
+  lines = [];
+  wrap.innerHTML = '';
+  stats();
+});
+
+// 滚动检测：向上滚 → 关闭自动跟随；滚到底部 → 开启自动跟随
+wrap.addEventListener('scroll', () => {
+  const atBottom = wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 40;
+  if (!atBottom && autoFollow) {
+    autoFollow = false;
+    autoBtn.textContent = '○ 手动';
+    autoBtn.classList.remove('on');
+    goBtn.classList.add('show');
+  } else if (atBottom && !autoFollow) {
+    autoFollow = true;
+    autoBtn.textContent = '● 自动跟随';
+    autoBtn.classList.add('on');
+    goBtn.classList.remove('show');
+  }
+});
+
+// 跳到底部按钮
+goBtn.addEventListener('click', () => {
+  autoFollow = true;
+  autoBtn.textContent = '● 自动跟随';
+  autoBtn.classList.add('on');
+  goBtn.classList.remove('show');
+  goBottom();
+});
+
+// ===== 启动 =====
+fetchLog();
+setInterval(fetchLog, INTERVAL);
+</script>
+</body>
+</html>

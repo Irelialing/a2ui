@@ -1,7 +1,7 @@
 [project]
-name = "a2ui-restaurant-finder"
+name = "a2ui-test-agent"
 version = "0.1.0"
-description = "Sample Google ADK-based Restaurant finder agent that uses a2ui UI and is hosted as an A2A server agent."
+description = "Sample Google ADK-based general A2UI test agent hosted as an A2A server agent."
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [

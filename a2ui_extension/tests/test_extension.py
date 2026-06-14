@@ -35,7 +35,7 @@ def test_a2ui_part_serialization():
 def test_non_a2ui_data_part():
     part = Part(
         root=DataPart(
-            data={"foo": "bar"}, metadata={"mimeType": "application/json"}  # Not A2UI
+            data={"foo": "bar"}, metadata={"mimeType": "application/json"}  # 不是 A2UI
         )
     )
     assert not a2ui_extension.is_a2ui_part(

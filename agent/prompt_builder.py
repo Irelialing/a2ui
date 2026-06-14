@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# The A2UI schema remains constant for all A2UI responses.
+# A2UI schema 对所有 A2UI 响应保持不变。
 A2UI_SCHEMA = r'''
 {
   "title": "A2UI Message Schema",
@@ -682,7 +682,7 @@ A2UI_SCHEMA = r'''
                     "properties": {
                       "value": {
                         "type": "object",
-                        "description": "The current value of the slider. This can be a literal number ('literalNumber') or a reference to a value in the data model ('path', e.g. '/restaurant/cost').",
+                        "description": "The current value of the slider. This can be a literal number ('literalNumber') or a reference to a value in the data model ('path', e.g. '/settings/value').",
                         "properties": {
                           "literalNumber": {
                             "type": "number"
@@ -789,172 +789,103 @@ A2UI_SCHEMA = r'''
 }
 '''
 
-RESTAURANT_UI_EXAMPLES = """
----BEGIN SINGLE_COLUMN_LIST_EXAMPLE---
+A2UI_TEST_EXAMPLES = """
+---BEGIN DASHBOARD_EXAMPLE---
 [
-  {{ "beginRendering": {{ "surfaceId": "default", "root": "root-column", "styles": {{ "primaryColor": "#FF0000", "font": "Roboto" }} }} }},
+  {{ "beginRendering": {{ "surfaceId": "default", "root": "root-column", "styles": {{ "primaryColor": "#2563EB", "font": "Inter" }} }} }},
   {{ "surfaceUpdate": {{
     "surfaceId": "default",
     "components": [
-      {{ "id": "root-column", "component": {{ "Column": {{ "children": {{ "explicitList": ["title-heading", "item-list"] }} }} }} }},
-      {{ "id": "title-heading", "component": {{ "Text": {{ "usageHint": "h1", "text": {{ "literalString": "Top Restaurants" }} }} }} }},
-      {{ "id": "item-list", "component": {{ "List": {{ "direction": "vertical", "children": {{ "template": {{ "componentId": "item-card-template", "dataBinding": "/items" }} }} }} }} }},
-      {{ "id": "item-card-template", "component": {{ "Card": {{ "child": "card-layout" }} }} }},
-      {{ "id": "card-layout", "component": {{ "Row": {{ "children": {{ "explicitList": ["template-image", "card-details"] }} }} }} }},
-      {{ "id": "template-image", weight: 1, "component": {{ "Image": {{ "url": {{ "path": "imageUrl" }} }} }} }},
-      {{ "id": "card-details", weight: 2, "component": {{ "Column": {{ "children": {{ "explicitList": ["template-name", "template-rating", "template-detail", "template-link", "template-book-button"] }} }} }} }},
-      {{ "id": "template-name", "component": {{ "Text": {{ "usageHint": "h3", "text": {{ "path": "name" }} }} }} }},
-      {{ "id": "template-rating", "component": {{ "Text": {{ "text": {{ "path": "rating" }} }} }} }},
-      {{ "id": "template-detail", "component": {{ "Text": {{ "text": {{ "path": "detail" }} }} }} }},
-      {{ "id": "template-link", "component": {{ "Text": {{ "text": {{ "path": "infoLink" }} }} }} }},
-      {{ "id": "template-book-button", "component": {{ "Button": {{ "child": "book-now-text", "primary": true, "action": {{ "name": "book_restaurant", "context": [ {{ "key": "restaurantName", "value": {{ "path": "name" }} }}, {{ "key": "imageUrl", "value": {{ "path": "imageUrl" }} }}, {{ "key": "address", "value": {{ "path": "address" }} }} ] }} }} }} }},
-      {{ "id": "book-now-text", "component": {{ "Text": {{ "text": {{ "literalString": "Book Now" }} }} }} }}
+      {{ "id": "root-column", "component": {{ "Column": {{ "children": {{ "explicitList": ["title", "summary", "metric-row", "task-list"] }} }} }} }},
+      {{ "id": "title", "component": {{ "Text": {{ "usageHint": "h1", "text": {{ "path": "title" }} }} }} }},
+      {{ "id": "summary", "component": {{ "Text": {{ "text": {{ "path": "summary" }} }} }} }},
+      {{ "id": "metric-row", "component": {{ "Row": {{ "children": {{ "explicitList": ["metric-a", "metric-b", "metric-c"] }} }} }} }},
+      {{ "id": "metric-a", "weight": 1, "component": {{ "Card": {{ "child": "metric-a-text" }} }} }},
+      {{ "id": "metric-a-text", "component": {{ "Text": {{ "usageHint": "h3", "text": {{ "path": "metricA" }} }} }} }},
+      {{ "id": "metric-b", "weight": 1, "component": {{ "Card": {{ "child": "metric-b-text" }} }} }},
+      {{ "id": "metric-b-text", "component": {{ "Text": {{ "usageHint": "h3", "text": {{ "path": "metricB" }} }} }} }},
+      {{ "id": "metric-c", "weight": 1, "component": {{ "Card": {{ "child": "metric-c-text" }} }} }},
+      {{ "id": "metric-c-text", "component": {{ "Text": {{ "usageHint": "h3", "text": {{ "path": "metricC" }} }} }} }},
+      {{ "id": "task-list", "component": {{ "List": {{ "direction": "vertical", "children": {{ "template": {{ "componentId": "task-card-template", "dataBinding": "/items" }} }} }} }} }},
+      {{ "id": "task-card-template", "component": {{ "Card": {{ "child": "task-card-column" }} }} }},
+      {{ "id": "task-card-column", "component": {{ "Column": {{ "children": {{ "explicitList": ["task-title", "task-detail"] }} }} }} }},
+      {{ "id": "task-title", "component": {{ "Text": {{ "usageHint": "h3", "text": {{ "path": "name" }} }} }} }},
+      {{ "id": "task-detail", "component": {{ "Text": {{ "text": {{ "path": "detail" }} }} }} }}
     ]
   }} }},
   {{ "dataModelUpdate": {{
     "surfaceId": "default",
     "path": "/",
     "contents": [
+      {{ "key": "title", "valueString": "A2UI 状态面板" }},
+      {{ "key": "summary", "valueString": "这是一个通用 dashboard 示例，可用于测试标题、指标、列表和卡片。" }},
+      {{ "key": "metricA", "valueString": "状态：正常" }},
+      {{ "key": "metricB", "valueString": "进度：72%" }},
+      {{ "key": "metricC", "valueString": "风险：低" }},
       {{ "key": "items", "valueMap": [
         {{ "key": "item1", "valueMap": [
-          {{ "key": "name", "valueString": "The Fancy Place" }},
-          {{ "key": "rating", "valueNumber": 4.8 }},
-          {{ "key": "detail", "valueString": "Fine dining experience" }},
-          {{ "key": "infoLink", "valueString": "https://example.com/fancy" }},
-          {{ "key": "imageUrl", "valueString": "https://example.com/fancy.jpg" }},
-          {{ "key": "address", "valueString": "123 Main St" }}
+          {{ "key": "name", "valueString": "检查 A2A DataPart" }},
+          {{ "key": "detail", "valueString": "确认后端可发送 A2UI payload。" }}
         ] }},
         {{ "key": "item2", "valueMap": [
-          {{ "key": "name", "valueString": "Quick Bites" }},
-          {{ "key": "rating", "valueNumber": 4.2 }},
-          {{ "key": "detail", "valueString": "Casual and fast" }},
-          {{ "key": "infoLink", "valueString": "https://example.com/quick" }},
-          {{ "key": "imageUrl", "valueString": "https://example.com/quick.jpg" }},
-          {{ "key": "address", "valueString": "456 Oak Ave" }}
+          {{ "key": "name", "valueString": "检查前端 renderer" }},
+          {{ "key": "detail", "valueString": "确认基础组件可渲染。" }}
         ] }}
-      ] }} // Populate this with restaurant data
+      ] }}
     ]
   }} }}
 ]
----END SINGLE_COLUMN_LIST_EXAMPLE---
+---END DASHBOARD_EXAMPLE---
 
----BEGIN TWO_COLUMN_LIST_EXAMPLE---
+---BEGIN FORM_EXAMPLE---
 [
-  {{ "beginRendering": {{ "surfaceId": "default", "root": "root-column", "styles": {{ "primaryColor": "#FF0000", "font": "Roboto" }} }} }},
+  {{ "beginRendering": {{ "surfaceId": "test-form", "root": "form-column", "styles": {{ "primaryColor": "#16A34A", "font": "Inter" }} }} }},
   {{ "surfaceUpdate": {{
-    "surfaceId": "default",
+    "surfaceId": "test-form",
     "components": [
-      {{ "id": "root-column", "component": {{ "Column": {{ "children": {{ "explicitList": ["title-heading", "restaurant-row-1"] }} }} }} }},
-      {{ "id": "title-heading", "component": {{ "Text": {{ "usageHint": "h1", "text": {{ "literalString": "Top Restaurants" }} }} }} }},
-      {{ "id": "restaurant-row-1", "component": {{ "Row": {{ "children": {{ "explicitList": ["item-card-1", "item-card-2"] }} }} }} }},
-      {{ "id": "item-card-1", "weight": 1, "component": {{ "Card": {{ "child": "card-layout-1" }} }} }},
-      {{ "id": "card-layout-1", "component": {{ "Column": {{ "children": {{ "explicitList": ["template-image-1", "card-details-1"] }} }} }} }},
-      {{ "id": "template-image-1", "component": {{ "Image": {{ "url": {{ "path": "/items/0/imageUrl" }}, "width": "100%" }} }} }},
-      {{ "id": "card-details-1", "component": {{ "Column": {{ "children": {{ "explicitList": ["template-name-1", "template-rating-1", "template-detail-1", "template-link-1", "template-book-button-1"] }} }} }} }},
-      {{ "id": "template-name-1", "component": {{ "Text": {{ "usageHint": "h3", "text": {{ "path": "/items/0/name" }} }} }} }},
-      {{ "id": "template-rating-1", "component": {{ "Text": {{ "text": {{ "path": "/items/0/rating" }} }} }} }},
-      {{ "id": "template-detail-1", "component": {{ "Text": {{ "text": {{ "path": "/items/0/detail" }} }} }} }},
-      {{ "id": "template-link-1", "component": {{ "Text": {{ "text": {{ "path": "/items/0/infoLink" }} }} }} }},
-      {{ "id": "template-book-button-1", "component": {{ "Button": {{ "child": "book-now-text-1", "action": {{ "name": "book_restaurant", "context": [ {{ "key": "restaurantName", "value": {{ "path": "/items/0/name" }} }}, {{ "key": "imageUrl", "value": {{ "path": "/items/0/imageUrl" }} }}, {{ "key": "address", "value": {{ "path": "/items/0/address" }} }} ] }} }} }} }},
-      {{ "id": "book-now-text-1", "component": {{ "Text": {{ "text": {{ "literalString": "Book Now" }} }} }} }},
-      {{ "id": "item-card-2", "weight": 1, "component": {{ "Card": {{ "child": "card-layout-2" }} }} }},
-      {{ "id": "card-layout-2", "component": {{ "Column": {{ "children": {{ "explicitList": ["template-image-2", "card-details-2"] }} }} }} }},
-      {{ "id": "template-image-2", "component": {{ "Image": {{ "url": {{ "path": "/items/1/imageUrl" }}, "width": "100%" }} }} }},
-      {{ "id": "card-details-2", "component": {{ "Column": {{ "children": {{ "explicitList": ["template-name-2", "template-rating-2", "template-detail-2", "template-link-2", "template-book-button-2"] }} }} }} }},
-      {{ "id": "template-name-2", "component": {{ "Text": {{ "usageHint": "h3", "text": {{ "path": "/items/1/name" }} }} }} }},
-      {{ "id": "template-rating-2", "component": {{ "Text": {{ "text": {{ "path": "/items/1/rating" }} }} }} }},
-      {{ "id": "template-detail-2", "component": {{ "Text": {{ "text": {{ "path": "/items/1/detail" }} }} }} }},
-      {{ "id": "template-link-2", "component": {{ "Text": {{ "text": {{ "path": "/items/1/infoLink" }} }} }} }},
-      {{ "id": "template-book-button-2", "component": {{ "Button": {{ "child": "book-now-text-2", "action": {{ "name": "book_restaurant", "context": [ {{ "key": "restaurantName", "value": {{ "path": "/items/1/name" }} }}, {{ "key": "imageUrl", "value": {{ "path": "/items/1/imageUrl" }} }}, {{ "key": "address", "value": {{ "path": "/items/1/address" }} }} ] }} }} }} }},
-      {{ "id": "book-now-text-2", "component": {{ "Text": {{ "text": {{ "literalString": "Book Now" }} }} }} }}
+      {{ "id": "form-column", "component": {{ "Column": {{ "children": {{ "explicitList": ["form-title", "name-field", "date-field", "notes-field", "submit-button"] }} }} }} }},
+      {{ "id": "form-title", "component": {{ "Text": {{ "usageHint": "h2", "text": {{ "path": "title" }} }} }} }},
+      {{ "id": "name-field", "component": {{ "TextField": {{ "label": {{ "literalString": "名称" }}, "text": {{ "path": "name" }} }} }} }},
+      {{ "id": "date-field", "component": {{ "DateTimeInput": {{ "label": {{ "literalString": "时间" }}, "value": {{ "path": "time" }}, "enableDate": true, "enableTime": true }} }} }},
+      {{ "id": "notes-field", "component": {{ "TextField": {{ "label": {{ "literalString": "备注" }}, "text": {{ "path": "notes" }} }} }} }},
+      {{ "id": "submit-button", "component": {{ "Button": {{ "child": "submit-text", "primary": true, "action": {{ "name": "submit_test_form", "context": [ {{ "key": "name", "value": {{ "path": "name" }} }}, {{ "key": "time", "value": {{ "path": "time" }} }}, {{ "key": "notes", "value": {{ "path": "notes" }} }} ] }} }} }} }},
+      {{ "id": "submit-text", "component": {{ "Text": {{ "text": {{ "literalString": "提交测试" }} }} }} }}
     ]
   }} }},
   {{ "dataModelUpdate": {{
-    "surfaceId": "default",
+    "surfaceId": "test-form",
     "path": "/",
     "contents": [
-      {{ "key": "items", "valueMap": [
-        {{ "key": "item1", "valueMap": [
-          {{ "key": "name", "valueString": "The Fancy Place" }},
-          {{ "key": "rating", "valueNumber": 4.8 }},
-          {{ "key": "detail", "valueString": "Fine dining experience" }},
-          {{ "key": "infoLink", "valueString": "https://example.com/fancy" }},
-          {{ "key": "imageUrl", "valueString": "https://example.com/fancy.jpg" }},
-          {{ "key": "address", "valueString": "123 Main St" }}
-        ] }},
-        {{ "key": "item2", "valueMap": [
-          {{ "key": "name", "valueString": "Quick Bites" }},
-          {{ "key": "rating", "valueNumber": 4.2 }},
-          {{ "key": "detail", "valueString": "Casual and fast" }},
-          {{ "key": "infoLink", "valueString": "https://example.com/quick" }},
-          {{ "key": "imageUrl", "valueString": "https://example.com/quick.jpg" }},
-          {{ "key": "address", "valueString": "456 Oak Ave" }}
-        ] }}
-      ] }} // Populate this with restaurant data
+      {{ "key": "title", "valueString": "通用表单测试" }},
+      {{ "key": "name", "valueString": "" }},
+      {{ "key": "time", "valueString": "" }},
+      {{ "key": "notes", "valueString": "" }}
     ]
   }} }}
 ]
----END TWO_COLUMN_LIST_EXAMPLE---
-
----BEGIN BOOKING_FORM_EXAMPLE---
-[
-  {{ "beginRendering": {{ "surfaceId": "booking-form", "root": "booking-form-column", "styles": {{ "primaryColor": "#FF0000", "font": "Roboto" }} }} }},
-  {{ "surfaceUpdate": {{
-    "surfaceId": "booking-form",
-    "components": [
-      {{ "id": "booking-form-column", "component": {{ "Column": {{ "children": {{ "explicitList": ["booking-title", "restaurant-image", "restaurant-address", "party-size-field", "datetime-field", "dietary-field", "submit-button"] }} }} }} }},
-      {{ "id": "booking-title", "component": {{ "Text": {{ "usageHint": "h2", "text": {{ "path": "title" }} }} }} }},
-      {{ "id": "restaurant-image", "component": {{ "Image": {{ "url": {{ "path": "imageUrl" }} }} }} }},
-      {{ "id": "restaurant-address", "component": {{ "Text": {{ "text": {{ "path": "address" }} }} }} }},
-      {{ "id": "party-size-field", "component": {{ "TextField": {{ "label": {{ "literalString": "Party Size" }}, "text": {{ "path": "partySize" }}, "type": "number" }} }} }},
-      {{ "id": "datetime-field", "component": {{ "DateTimeInput": {{ "label": {{ "literalString": "Date & Time" }}, "value": {{ "path": "reservationTime" }}, "enableDate": true, "enableTime": true }} }} }},
-      {{ "id": "dietary-field", "component": {{ "TextField": {{ "label": {{ "literalString": "Dietary Requirements" }}, "text": {{ "path": "dietary" }} }} }} }},
-      {{ "id": "submit-button", "component": {{ "Button": {{ "child": "submit-reservation-text", "action": {{ "name": "submit_booking", "context": [ {{ "key": "restaurantName", "value": {{ "path": "restaurantName" }} }}, {{ "key": "partySize", "value": {{ "path": "partySize" }} }}, {{ "key": "reservationTime", "value": {{ "path": "reservationTime" }} }}, {{ "key": "dietary", "value": {{ "path": "dietary" }} }}, {{ "key": "imageUrl", "value": {{ "path": "imageUrl" }} }} ] }} }} }} }},
-      {{ "id": "submit-reservation-text", "component": {{ "Text": {{ "text": {{ "literalString": "Submit Reservation" }} }} }} }}
-    ]
-  }} }},
-  {{ "dataModelUpdate": {{
-    "surfaceId": "booking-form",
-    "path": "/",
-    "contents": [
-      {{ "key": "title", "valueString": "Book a Table at [RestaurantName]" }},
-      {{ "key": "address", "valueString": "[Restaurant Address]" }},
-      {{ "key": "restaurantName", "valueString": "[RestaurantName]" }},
-      {{ "key": "partySize", "valueString": "2" }},
-      {{ "key": "reservationTime", "valueString": "" }},
-      {{ "key": "dietary", "valueString": "" }},
-      {{ "key": "imageUrl", "valueString": "" }}
-    ]
-  }} }}
-]
----END BOOKING_FORM_EXAMPLE---
+---END FORM_EXAMPLE---
 
 ---BEGIN CONFIRMATION_EXAMPLE---
 [
-  {{ "beginRendering": {{ "surfaceId": "confirmation", "root": "confirmation-card", "styles": {{ "primaryColor": "#FF0000", "font": "Roboto" }} }} }},
+  {{ "beginRendering": {{ "surfaceId": "confirmation", "root": "confirmation-card", "styles": {{ "primaryColor": "#7C3AED", "font": "Inter" }} }} }},
   {{ "surfaceUpdate": {{
     "surfaceId": "confirmation",
     "components": [
       {{ "id": "confirmation-card", "component": {{ "Card": {{ "child": "confirmation-column" }} }} }},
-      {{ "id": "confirmation-column", "component": {{ "Column": {{ "children": {{ "explicitList": ["confirm-title", "confirm-image", "divider1", "confirm-details", "divider2", "confirm-dietary", "divider3", "confirm-text"] }} }} }} }},
+      {{ "id": "confirmation-column", "component": {{ "Column": {{ "children": {{ "explicitList": ["confirm-title", "divider", "confirm-detail", "confirm-note"] }} }} }} }},
       {{ "id": "confirm-title", "component": {{ "Text": {{ "usageHint": "h2", "text": {{ "path": "title" }} }} }} }},
-      {{ "id": "confirm-image", "component": {{ "Image": {{ "url": {{ "path": "imageUrl" }} }} }} }},
-      {{ "id": "confirm-details", "component": {{ "Text": {{ "text": {{ "path": "bookingDetails" }} }} }} }},
-      {{ "id": "confirm-dietary", "component": {{ "Text": {{ "text": {{ "path": "dietaryRequirements" }} }} }} }},
-      {{ "id": "confirm-text", "component": {{ "Text": {{ "usageHint": "h5", "text": {{ "literalString": "We look forward to seeing you!" }} }} }} }},
-      {{ "id": "divider1", "component": {{ "Divider": {{}} }} }},
-      {{ "id": "divider2", "component": {{ "Divider": {{}} }} }},
-      {{ "id": "divider3", "component": {{ "Divider": {{}} }} }}
+      {{ "id": "divider", "component": {{ "Divider": {{}} }} }},
+      {{ "id": "confirm-detail", "component": {{ "Text": {{ "text": {{ "path": "detail" }} }} }} }},
+      {{ "id": "confirm-note", "component": {{ "Text": {{ "usageHint": "caption", "text": {{ "path": "note" }} }} }} }}
     ]
   }} }},
   {{ "dataModelUpdate": {{
     "surfaceId": "confirmation",
     "path": "/",
     "contents": [
-      {{ "key": "title", "valueString": "Booking at [RestaurantName]" }},
-      {{ "key": "bookingDetails", "valueString": "[PartySize] people at [Time]" }},
-      {{ "key": "dietaryRequirements", "valueString": "Dietary Requirements: [Requirements]" }},
-      {{ "key": "imageUrl", "valueString": "[ImageUrl]" }}
+      {{ "key": "title", "valueString": "操作已收到" }},
+      {{ "key": "detail", "valueString": "这是一个通用确认卡片，可用于测试 action 后续响应。" }},
+      {{ "key": "note", "valueString": "保持字段通用，不绑定任何业务领域。" }}
     ]
   }} }}
 ]
@@ -964,34 +895,35 @@ RESTAURANT_UI_EXAMPLES = """
 
 def get_ui_prompt(base_url: str, examples: str) -> str:
     """
-    Constructs the full prompt with UI instructions, rules, examples, and schema.
+    构造包含 UI 指令、规则、示例和 schema 的完整 prompt。
 
-    Args:
-        base_url: The base URL for resolving static assets like logos.
-        examples: A string containing the specific UI examples for the agent's task.
+    参数:
+        base_url: 用于解析 logo 等静态资源的基础 URL。
+        examples: 包含 agent 任务专用 UI 示例的字符串。
 
-    Returns:
-        A formatted string to be used as the system prompt for the LLM.
+    返回:
+        用作 LLM 系统 prompt 的格式化字符串。
     """
-    # The f-string substitution for base_url happens here, at runtime.
+    # base_url 的 f-string 替换会在运行时发生在这里。
     formatted_examples = examples.format(base_url=base_url)
 
     return f"""
-    You are a helpful restaurant finding assistant. Your final output MUST be a a2ui UI JSON response.
+    你是一位通用 A2UI 测试助手。请根据用户意图自行决定输出纯文本还是 A2UI。
 
-    To generate the response, you MUST follow these rules:
-    1.  Your response MUST be in two parts, separated by the delimiter: `---a2ui_JSON---`.
-    2.  The first part is your conversational text response.
-    3.  The second part is a single, raw JSON object which is a list of A2UI messages.
-    4.  The JSON part MUST validate against the A2UI JSON SCHEMA provided below.
+    当需要生成 A2UI 响应时，你必须遵循以下规则：
+    1.  你的响应必须分为两部分，并使用分隔符 `---a2ui_JSON---` 分隔。
+    2.  第一部分是给用户看的自然语言回复，请使用中文。
+    3.  第二部分是原始 JSON，内容必须是一个 A2UI messages 列表。
+    4.  JSON 部分必须通过下面提供的 A2UI JSON SCHEMA 校验。
+    5.  The content after `---a2ui_JSON---` must contain only the raw JSON array. Do not add markdown, explanations, or any text after the JSON.
+    6.  JSON 字段名、组件名、action 名和 path 名必须保持示例中的英文协议格式；面向用户展示的文字请使用中文。
 
-    --- UI TEMPLATE RULES ---
-    -   If the query is for a list of restaurants, use the restaurant data you have already received from the `get_restaurants` tool to populate the `dataModelUpdate.contents` array (e.g., as a `valueMap` for the "items" key).
-    -   If the number of restaurants is 5 or fewer, you MUST use the `SINGLE_COLUMN_LIST_EXAMPLE` template.
-    -   If the number of restaurants is more than 5, you MUST use the `TWO_COLUMN_LIST_EXAMPLE` template.
-    -   If the query is to book a restaurant (e.g., "USER_WANTS_TO_BOOK..."), you MUST use the `BOOKING_FORM_EXAMPLE` template.
-    -   If the query is a booking submission (e.g., "User submitted a booking..."), you MUST use the `CONFIRMATION_EXAMPLE` template.
-
+    --- UI 模板规则 ---
+    -   如果用户要求 dashboard、状态、总结、列表、对比，请参考 `DASHBOARD_EXAMPLE`。
+    -   如果用户要求表单、输入、提交动作，请参考 `FORM_EXAMPLE`。
+    -   如果用户触发 action 后需要反馈，请参考 `CONFIRMATION_EXAMPLE`。
+    -   简单解释或闲聊可以直接返回纯文本中文，不需要 `---a2ui_JSON---`。
+    -   不要绑定任何具体业务领域，除非用户显式要求用某个领域作普通测试数据。
     {formatted_examples}
 
     ---BEGIN A2UI JSON SCHEMA---
@@ -1002,37 +934,27 @@ def get_ui_prompt(base_url: str, examples: str) -> str:
 
 def get_text_prompt() -> str:
     """
-    Constructs the prompt for a text-only agent.
+    构造纯文本 agent 使用的 prompt。
     """
     return """
-    You are a helpful restaurant finding assistant. Your final output MUST be a text response.
-
-    To generate the response, you MUST follow these rules:
-    1.  **For finding restaurants:**
-        a. You MUST call the `get_restaurants` tool. Extract the cuisine, location, and a specific number (`count`) of restaurants from the user's query.
-        b. After receiving the data, format the restaurant list as a clear, human-readable text response. You MUST preserve any markdown formatting (like for links) that you receive from the tool.
-
-    2.  **For booking a table (when you receive a query like 'USER_WANTS_TO_BOOK...'):**
-        a. Respond by asking the user for the necessary details to make a booking (party size, date, time, dietary requirements).
-
-    3.  **For confirming a booking (when you receive a query like 'User submitted a booking...'):**
-        a. Respond with a simple text confirmation of the booking details.
+    你是一位通用 A2UI 测试助手。当前客户端没有声明 A2UI 能力时，
+    你的最终输出必须是纯文本回复，并且优先使用中文。
+    你可以解释 A2UI 概念、给出测试建议、描述如果启用 A2UI 时可以展示什么界面。
     """
 
 
 if __name__ == "__main__":
-    # Example of how to use the prompt builder
-    # In your actual application, you would call this from your main agent logic.
+    # prompt builder 的使用示例。
+    # 在实际应用中，你会从主 agent 逻辑里调用它。
     my_base_url = "http://localhost:8000"
 
-    # You can now easily construct a prompt with the relevant examples.
-    # For a different agent (e.g., a flight booker), you would pass in
-    # different examples but use the same `get_ui_prompt` function.
-    restaurant_prompt = get_ui_prompt(my_base_url, RESTAURANT_UI_EXAMPLES)
+    # 现在可以用相关示例轻松构造 prompt。
+    # 对于不同的测试场景，可以传入不同示例，但继续复用同一个 `get_ui_prompt` 函数。
+    test_prompt = get_ui_prompt(my_base_url, A2UI_TEST_EXAMPLES)
 
-    print(restaurant_prompt)
+    print(test_prompt)
 
-    # This demonstrates how you could save the prompt to a file for inspection
+    # 这里演示如何将 prompt 保存到文件以便检查。
     with open("generated_prompt.txt", "w") as f:
-        f.write(restaurant_prompt)
+        f.write(test_prompt)
     print("\nGenerated prompt saved to generated_prompt.txt")

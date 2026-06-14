@@ -32,13 +32,13 @@ INLINE_CATALOGS_KEY = "inlineCatalogs"
 STANDARD_CATALOG_ID = "https://raw.githubusercontent.com/google/A2UI/refs/heads/main/specification/0.8/json/standard_catalog_definition.json"
 
 def create_a2ui_part(a2ui_data: dict[str, Any]) -> Part:
-    """Creates an A2A Part containing A2UI data.
+    """创建包含 A2UI 数据的 A2A Part。
 
-    Args:
-        a2ui_data: The A2UI data dictionary.
+    参数:
+        a2ui_data: A2UI 数据字典。
 
-    Returns:
-        An A2A Part with a DataPart containing the A2UI data.
+    返回:
+        一个 A2A Part，其中 DataPart 包含 A2UI 数据。
     """
     return Part(
         root=DataPart(
@@ -51,13 +51,13 @@ def create_a2ui_part(a2ui_data: dict[str, Any]) -> Part:
 
 
 def is_a2ui_part(part: Part) -> bool:
-    """Checks if an A2A Part contains A2UI data.
+    """检查 A2A Part 是否包含 A2UI 数据。
 
-    Args:
-        part: The A2A Part to check.
+    参数:
+        part: 要检查的 A2A Part。
 
-    Returns:
-        True if the part contains A2UI data, False otherwise.
+    返回:
+        如果 part 包含 A2UI 数据则返回 True，否则返回 False。
     """
     return (
         isinstance(part.root, DataPart)
@@ -67,13 +67,13 @@ def is_a2ui_part(part: Part) -> bool:
 
 
 def get_a2ui_datapart(part: Part) -> Optional[DataPart]:
-    """Extracts the DataPart containing A2UI data from an A2A Part, if present.
+    """从 A2A Part 中提取包含 A2UI 数据的 DataPart（如果存在）。
 
-    Args:
-        part: The A2A Part to extract A2UI data from.
+    参数:
+        part: 要从中提取 A2UI 数据的 A2A Part。
 
-    Returns:
-        The DataPart containing A2UI data if present, None otherwise.
+    返回:
+        如果存在则返回包含 A2UI 数据的 DataPart，否则返回 None。
     """
     if is_a2ui_part(part):
         return part.root
@@ -83,17 +83,17 @@ def get_a2ui_datapart(part: Part) -> Optional[DataPart]:
 def get_a2ui_agent_extension(
     accepts_inline_custom_catalog: bool = False,
 ) -> AgentExtension:
-    """Creates the A2UI AgentExtension configuration.
+    """创建 A2UI AgentExtension 配置。
 
-    Args:
-        accepts_inline_custom_catalog: Whether the agent accepts inline custom catalogs.
+    参数:
+        accepts_inline_custom_catalog: agent 是否接受内联自定义 catalog。
 
-    Returns:
-        The configured A2UI AgentExtension.
+    返回:
+        配置好的 A2UI AgentExtension。
     """
     params = {}
     if accepts_inline_custom_catalog:
-        params["acceptsInlineCustomCatalog"] = True  # Only set if not default of False
+        params["acceptsInlineCustomCatalog"] = True  # 仅在不是默认值 False 时设置
 
     return AgentExtension(
         uri=A2UI_EXTENSION_URI,
@@ -103,13 +103,13 @@ def get_a2ui_agent_extension(
 
 
 def try_activate_a2ui_extension(context: RequestContext) -> bool:
-    """Activates the A2UI extension if requested.
+    """在请求包含 A2UI 扩展时激活它。
 
-    Args:
-        context: The request context to check.
+    参数:
+        context: 要检查的请求上下文。
 
-    Returns:
-        True if activated, False otherwise.
+    返回:
+        如果已激活则返回 True，否则返回 False。
     """
     if A2UI_EXTENSION_URI in context.requested_extensions:
         context.add_activated_extension(A2UI_EXTENSION_URI)

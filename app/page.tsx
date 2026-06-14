@@ -1,28 +1,55 @@
 "use client";
 
-import { CopilotChat, CopilotKitProvider } from "@copilotkit/react-core/v2";
-import { createA2UIMessageRenderer } from "@copilotkit/a2ui-renderer";
+import {
+  CopilotKit,
+  CopilotChat,
+  CopilotChatConfigurationProvider,
+} from "@copilotkit/react-core/v2";
+import { useState } from "react";
+import { a2uiV08Renderer } from "./components/a2ui-v0-8-renderer";
+import { ThreadsDrawer } from "./components/threads-drawer";
+import { ThreadsPanelGate } from "./components/threads-drawer/locked-state";
+import styles from "./components/threads-drawer/threads-drawer.module.css";
 import { theme } from "./theme";
 
-// Disable static optimization for this page
+// 保持官方示例的动态运行方式，避免 CopilotKit runtime 被静态化。
 export const dynamic = "force-dynamic";
 
-const A2UIMessageRenderer = createA2UIMessageRenderer({ theme });
-const activityRenderers = [A2UIMessageRenderer];
+const activityRenderers = [a2uiV08Renderer];
 
 export default function Home() {
+  const [threadId, setThreadId] = useState<string | undefined>(undefined);
+
   return (
-    <CopilotKitProvider
+    <CopilotKit
       runtimeUrl="/api/copilotkit"
-      showDevConsole="auto"
+      showDevConsole={true}
+      useSingleEndpoint={false}
+      a2ui={{ theme }}
       renderActivityMessages={activityRenderers}
     >
-      <main
-        className="h-full overflow-auto w-screen"
-        style={{ minHeight: "100dvh" }}
-      >
-        <CopilotChat className="h-full" />;
-      </main>
-    </CopilotKitProvider>
+      <div className={`${styles.layout} threadsLayout`}>
+        <ThreadsPanelGate>
+          <ThreadsDrawer
+            agentId="default"
+            threadId={threadId}
+            onThreadChange={setThreadId}
+          />
+        </ThreadsPanelGate>
+        <div className={styles.mainPanel}>
+          <CopilotChatConfigurationProvider
+            agentId="default"
+            threadId={threadId}
+          >
+            <main
+              className="h-full overflow-auto w-screen"
+              style={{ minHeight: "100dvh" }}
+            >
+              <CopilotChat agentId="default" className="h-full" />
+            </main>
+          </CopilotChatConfigurationProvider>
+        </div>
+      </div>
+    </CopilotKit>
   );
 }

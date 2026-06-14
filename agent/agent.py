@@ -12,6 +12,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""
+通用 A2UI 测试 Agent 核心模块。
+
+这个 Agent 的目标不是完成某个垂直业务，而是帮助测试 A2A + A2UI 的通路：
+1. 普通问题可以直接返回纯文本。
+2. 当模型判断 UI 更合适，或用户明确要求 A2UI 时，返回 A2UI JSON。
+3. 对 A2UI JSON 做 schema 校验和一次自动重试。
+"""
+
 import json
 import logging
 import os
@@ -26,35 +35,73 @@ from google.adk.models.lite_llm import LiteLlm
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
-from prompt_builder import (
-    A2UI_SCHEMA,
-    RESTAURANT_UI_EXAMPLES,
-    get_text_prompt,
-    get_ui_prompt,
-)
-from tools import get_restaurants
+from prompt_builder import A2UI_SCHEMA, A2UI_TEST_EXAMPLES, get_text_prompt, get_ui_prompt
 
 logger = logging.getLogger(__name__)
 
+MODEL_QUOTA_ERROR_MESSAGE = (
+    "抱歉，当前模型额度已经用完，暂时无法继续生成回复。"
+    "请更换可用的 LITELLM_MODEL / API Key，或在 DashScope 控制台关闭\"仅免费额度\"模式后重试。"
+)
+
+# A2UI 响应分隔符：自然语言文本 + DELIMITER + A2UI JSON 数组。
+DELIMITER = "---a2ui_JSON---"
+
+
+def get_response_text(parts) -> str:
+    """从 ADK response parts 中提取最终可见文本。"""
+    return "\n".join(
+        p.text
+        for p in parts
+        if p.text and not getattr(p, "thought", False)
+    )
+
+
+def clean_json_response(json_string: str) -> str:
+    """移除 markdown fence，并提取第一个完整 JSON 对象或数组。"""
+    json_string = json_string.strip()
+
+    if json_string.startswith("```json"):
+        json_string = json_string.removeprefix("```json")
+    elif json_string.startswith("```"):
+        json_string = json_string.removeprefix("```")
+
+    if json_string.endswith("```"):
+        json_string = json_string.removesuffix("```")
+
+    json_string = json_string.strip()
+    starts = [
+        index
+        for index in (json_string.find("["), json_string.find("{"))
+        if index >= 0
+    ]
+    if not starts:
+        return json_string
+
+    candidate = json_string[min(starts):]
+    _, end = json.JSONDecoder().raw_decode(candidate)
+    return candidate[:end].strip()
+
+
 AGENT_INSTRUCTION = """
-    You are a helpful restaurant finding assistant. Your goal is to help users find and book restaurants using a rich UI.
+你是一个通用 A2UI 测试助手，用来验证 A2A + A2UI 的端到端能力。
 
-    To achieve this, you MUST follow this logic:
+你需要自己判断输出形态：
+- 如果用户只是普通提问、问候、解释概念，可以直接返回纯文本中文回答。
+- 如果用户明确要求“用 A2UI / 生成界面 / 展示卡片 / 表单 / 列表 / 仪表盘 / 对比 / 流程”等，或你判断结构化 UI 能更好表达信息，就输出 A2UI。
+- 不要依赖任何垂直业务设定，除非用户明确要求使用某个领域作为测试数据。
 
-    1.  **For finding restaurants:**
-        a. You MUST call the `get_restaurants` tool. Extract the cuisine, location, and a specific number (`count`) of restaurants from the user's query (e.g., for "top 5 chinese places", count is 5).
-        b. After receiving the data, you MUST follow the instructions precisely to generate the final a2ui UI JSON, using the appropriate UI example from the `prompt_builder.py` based on the number of restaurants.
-
-    2.  **For booking a table (when you receive a query like 'USER_WANTS_TO_BOOK...'):**
-        a. You MUST use the appropriate UI example from `prompt_builder.py` to generate the UI, populating the `dataModelUpdate.contents` with the details from the user's query.
-
-    3.  **For confirming a booking (when you receive a query like 'User submitted a booking...'):**
-        a. You MUST use the appropriate UI example from `prompt_builder.py` to generate the confirmation UI, populating the `dataModelUpdate.contents` with the final booking details.
+当你输出 A2UI 时：
+1. 响应必须包含两部分：自然语言说明 + `---a2ui_JSON---` + 原始 JSON 数组。
+2. JSON 数组里的每一项必须是一个 A2UI message，且只能包含 beginRendering、surfaceUpdate、dataModelUpdate 或 deleteSurface 中的一种。
+3. JSON 字段名、组件名、action 名、path 名保持英文协议格式；用户可见文字优先中文。
+4. 优先使用通用组件：Text、Card、Column、Row、List、Button、TextField、DateTimeInput、Divider、Image。
+5. create/begin surface 不要重复刷屏：一个 surfaceId 一次 beginRendering，后续用 surfaceUpdate / dataModelUpdate。
 """
 
 
-class RestaurantAgent:
-    """An agent that finds restaurants based on user criteria."""
+class A2UITestAgent:
+    """通用 A2UI 测试 Agent。"""
 
     SUPPORTED_CONTENT_TYPES = ["text", "text/plain"]
 
@@ -71,49 +118,35 @@ class RestaurantAgent:
             memory_service=InMemoryMemoryService(),
         )
 
-        # --- MODIFICATION: Wrap the schema ---
-        # Load the A2UI_SCHEMA string into a Python object for validation
         try:
-            # First, load the schema for a *single message*
             single_message_schema = json.loads(A2UI_SCHEMA)
-
-            # The prompt instructs the LLM to return a *list* of messages.
-            # Therefore, our validation schema must be an *array* of the single message schema.
             self.a2ui_schema_object = {"type": "array", "items": single_message_schema}
-            logger.info(
-                "A2UI_SCHEMA successfully loaded and wrapped in an array validator."
-            )
+            logger.info("A2UI_SCHEMA 成功加载并包装为数组校验器。")
         except json.JSONDecodeError as e:
-            logger.error(f"CRITICAL: Failed to parse A2UI_SCHEMA: {e}")
+            logger.error("严重错误：解析 A2UI_SCHEMA 失败: %s", e)
             self.a2ui_schema_object = None
-        # --- END MODIFICATION ---
 
     def get_processing_message(self) -> str:
-        return "Finding restaurants that match your criteria..."
+        return "正在处理请求并判断是否需要生成 A2UI..."
 
     def _build_agent(self, use_ui: bool) -> LlmAgent:
-        """Builds the LLM agent for the restaurant agent."""
-        LITELLM_MODEL = os.getenv("LITELLM_MODEL", "gemini/gemini-2.5-flash")
-
-        if use_ui:
-            # Construct the full prompt with UI instructions, examples, and schema
-            instruction = AGENT_INSTRUCTION + get_ui_prompt(
-                self.base_url, RESTAURANT_UI_EXAMPLES
-            )
-        else:
-            instruction = get_text_prompt()
+        litellm_model = os.getenv("LITELLM_MODEL", "dashscope/qwen3.6-flash-2026-04-16")
+        instruction = (
+            AGENT_INSTRUCTION + get_ui_prompt(self.base_url, A2UI_TEST_EXAMPLES)
+            if use_ui
+            else get_text_prompt()
+        )
 
         return LlmAgent(
-            model=LiteLlm(model=LITELLM_MODEL),
-            name="restaurant_agent",
-            description="An agent that finds restaurants and helps book tables.",
+            model=LiteLlm(model=litellm_model),
+            name="a2ui_test_agent",
+            description="用于测试 A2A + A2UI 渲染能力的通用助手。",
             instruction=instruction,
-            tools=[get_restaurants],
+            tools=[],
         )
 
     async def stream(self, query, session_id) -> AsyncIterable[dict[str, Any]]:
         session_state = {"base_url": self.base_url}
-
         session = await self._runner.session_service.get_session(
             app_name=self._agent.name,
             user_id=self._user_id,
@@ -129,31 +162,24 @@ class RestaurantAgent:
         elif "base_url" not in session.state:
             session.state["base_url"] = self.base_url
 
-        # --- Begin: UI Validation and Retry Logic ---
-        max_retries = 1  # Total 2 attempts
+        max_retries = 1
         attempt = 0
         current_query_text = query
 
-        # Ensure schema was loaded
         if self.use_ui and self.a2ui_schema_object is None:
-            logger.error(
-                "--- RestaurantAgent.stream: A2UI_SCHEMA is not loaded. "
-                "Cannot perform UI validation. ---"
-            )
             yield {
                 "is_task_complete": True,
-                "content": (
-                    "I'm sorry, I'm facing an internal configuration error with my UI components. "
-                    "Please contact support."
-                ),
+                "content": "抱歉，我的 A2UI schema 配置出现了内部错误。",
             }
             return
 
         while attempt <= max_retries:
             attempt += 1
             logger.info(
-                f"--- RestaurantAgent.stream: Attempt {attempt}/{max_retries + 1} "
-                f"for session {session_id} ---"
+                "--- A2UITestAgent.stream: attempt %s/%s session=%s ---",
+                attempt,
+                max_retries + 1,
+                session_id,
             )
 
             current_message = types.Content(
@@ -161,143 +187,99 @@ class RestaurantAgent:
             )
             final_response_content = None
 
-            async for event in self._runner.run_async(
-                user_id=self._user_id,
-                session_id=session.id,
-                new_message=current_message,
-            ):
-                logger.info(f"Event from runner: {event}")
-                if event.is_final_response():
-                    if (
-                        event.content
-                        and event.content.parts
-                        and event.content.parts[0].text
-                    ):
-                        final_response_content = "\n".join(
-                            [p.text for p in event.content.parts if p.text]
-                        )
-                    break  # Got the final response, stop consuming events
-                else:
-                    logger.info(f"Intermediate event: {event}")
-                    # Yield intermediate updates on every attempt
+            try:
+                async for event in self._runner.run_async(
+                    user_id=self._user_id,
+                    session_id=session.id,
+                    new_message=current_message,
+                ):
+                    logger.info("Runner event: %s", event)
+                    if event.is_final_response():
+                        if event.content and event.content.parts:
+                            response_text = get_response_text(event.content.parts)
+                            if response_text:
+                                final_response_content = response_text
+                        break
+
                     yield {
                         "is_task_complete": False,
                         "updates": self.get_processing_message(),
                     }
 
-            if final_response_content is None:
-                logger.warning(
-                    f"--- RestaurantAgent.stream: Received no final response content from runner "
-                    f"(Attempt {attempt}). ---"
+            except Exception as exc:
+                error_text = str(exc)
+                lower_error_text = error_text.lower()
+                is_provider_account_error = (
+                    "free tier" in lower_error_text
+                    or "quota" in lower_error_text
+                    or "overdue-payment" in lower_error_text
+                    or "access denied" in lower_error_text
+                    or "good standing" in lower_error_text
+                    or "DashscopeException" in error_text
                 )
+
+                if is_provider_account_error:
+                    logger.error("LLM provider account/quota error: %s", exc)
+                    final_response_content = MODEL_QUOTA_ERROR_MESSAGE
+                else:
+                    logger.exception("LLM provider call failed")
+                    final_response_content = (
+                        "抱歉，模型服务暂时不可用，请稍后再试。"
+                        f"错误信息：{type(exc).__name__}"
+                    )
+
+            if final_response_content is None:
+                logger.warning("Runner returned no final response content.")
                 if attempt <= max_retries:
                     current_query_text = (
-                        "I received no response. Please try again."
-                        f"Please retry the original request: '{query}'"
+                        "我没有收到有效响应，请再试一次。"
+                        f"请重新处理原始请求：'{query}'"
                     )
-                    continue  # Go to next retry
-                else:
-                    # Retries exhausted on no-response
-                    final_response_content = "I'm sorry, I encountered an error and couldn't process your request."
-                    # Fall through to send this as a text-only error
+                    continue
+                final_response_content = "抱歉，我遇到了错误，无法处理你的请求。"
 
+            # 不再用用户输入规则判断是否 A2UI；完全根据模型最终是否输出分隔符决定。
+            should_validate_a2ui = self.use_ui and DELIMITER in final_response_content
             is_valid = False
             error_message = ""
 
-            if self.use_ui:
-                logger.info(
-                    f"--- RestaurantAgent.stream: Validating UI response (Attempt {attempt})... ---"
-                )
+            if should_validate_a2ui:
                 try:
-                    if "---a2ui_JSON---" not in final_response_content:
-                        raise ValueError("Delimiter '---a2ui_JSON---' not found.")
-
-                    text_part, json_string = final_response_content.split(
-                        "---a2ui_JSON---", 1
-                    )
-
+                    _, json_string = final_response_content.split(DELIMITER, 1)
                     if not json_string.strip():
-                        raise ValueError("JSON part is empty.")
+                        raise ValueError("JSON 部分为空。")
 
-                    json_string_cleaned = (
-                        json_string.strip().lstrip("```json").rstrip("```").strip()
-                    )
-
-                    if not json_string_cleaned:
-                        raise ValueError("Cleaned JSON string is empty.")
-
-                    # --- New Validation Steps ---
-                    # 1. Check if it's parsable JSON
+                    json_string_cleaned = clean_json_response(json_string)
                     parsed_json_data = json.loads(json_string_cleaned)
-
-                    # 2. Check if it validates against the A2UI_SCHEMA
-                    # This will raise jsonschema.exceptions.ValidationError if it fails
-                    logger.info(
-                        "--- RestaurantAgent.stream: Validating against A2UI_SCHEMA... ---"
-                    )
                     jsonschema.validate(
                         instance=parsed_json_data, schema=self.a2ui_schema_object
                     )
-                    # --- End New Validation Steps ---
-
-                    logger.info(
-                        f"--- RestaurantAgent.stream: UI JSON successfully parsed AND validated against schema. "
-                        f"Validation OK (Attempt {attempt}). ---"
-                    )
                     is_valid = True
-
+                    logger.info("A2UI JSON parsed and validated successfully.")
                 except (
                     ValueError,
                     json.JSONDecodeError,
                     jsonschema.exceptions.ValidationError,
                 ) as e:
-                    logger.warning(
-                        f"--- RestaurantAgent.stream: A2UI validation failed: {e} (Attempt {attempt}) ---"
-                    )
-                    logger.warning(
-                        f"--- Failed response content: {final_response_content[:500]}... ---"
-                    )
-                    error_message = f"Validation failed: {e}."
-
-            else:  # Not using UI, so text is always "valid"
+                    logger.warning("A2UI validation failed: %s", e)
+                    logger.warning("Invalid response preview: %s", final_response_content[:500])
+                    error_message = f"校验失败: {e}。"
+            else:
                 is_valid = True
 
             if is_valid:
-                logger.info(
-                    f"--- RestaurantAgent.stream: Response is valid. Sending final response (Attempt {attempt}). ---"
-                )
-                logger.info(f"Final response: {final_response_content}")
-                yield {
-                    "is_task_complete": True,
-                    "content": final_response_content,
-                }
-                return  # We're done, exit the generator
-
-            # --- If we're here, it means validation failed ---
+                yield {"is_task_complete": True, "content": final_response_content}
+                return
 
             if attempt <= max_retries:
-                logger.warning(
-                    f"--- RestaurantAgent.stream: Retrying... ({attempt}/{max_retries + 1}) ---"
-                )
-                # Prepare the query for the retry
                 current_query_text = (
-                    f"Your previous response was invalid. {error_message} "
-                    "You MUST generate a valid response that strictly follows the A2UI JSON SCHEMA. "
-                    "The response MUST be a JSON list of A2UI messages. "
-                    "Ensure the response is split by '---a2ui_JSON---' and the JSON part is well-formed. "
-                    f"Please retry the original request: '{query}'"
+                    f"你上一次的 A2UI 响应无效。{error_message} "
+                    "如果你选择输出 A2UI，就必须输出严格符合 schema 的 JSON 数组；"
+                    "如果不需要 UI，请直接返回纯文本，不要包含分隔符。"
+                    f"请重新处理原始请求：'{query}'"
                 )
-                # Loop continues...
 
-        # --- If we're here, it means we've exhausted retries ---
-        logger.error(
-            "--- RestaurantAgent.stream: Max retries exhausted. Sending text-only error. ---"
-        )
         yield {
             "is_task_complete": True,
-            "content": (
-                "I'm sorry, I'm having trouble generating the interface for that request right now. "
-                "Please try again in a moment."
-            ),
+            "content": "抱歉，我现在生成这个界面时遇到了问题，请稍后再试。",
         }
-        # --- End: UI Validation and Retry Logic ---

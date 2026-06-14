@@ -16,7 +16,7 @@
 
 import { v0_8 } from "@a2ui/lit";
 
-/** Elements */
+/** 元素 */
 
 const a = {
   "typography-f-sf": true,

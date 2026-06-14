@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# Navigate to the agent directory
+# 切换到 agent 目录
 cd "$(dirname "$0")/../agent" || exit 1
 
-# Run the agent using uv
+# 使用 uv 运行 agent
 uv run .

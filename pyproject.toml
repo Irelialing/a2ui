@@ -12,5 +12,5 @@ members = [
 
 [tool.uv.sources]
 a2ui = { path = "a2ui_extension", editable = true }
-# The key must match the package name
-a2ui-restaurant-finder = { path = "agent", editable = true }
+# 键名必须与包名保持一致
+a2ui-test-agent = { path = "agent", editable = true }

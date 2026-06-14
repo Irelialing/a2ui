@@ -9,7 +9,7 @@ import turboPlugin from "eslint-plugin-turbo";
 import onlyWarn from "eslint-plugin-only-warn";
 
 /**
- * A shared ESLint configuration for the repository.
+ * 仓库共用的 ESLint 配置。
  *
  * @type {import("eslint").Linter.Config[]}
  * */
@@ -31,7 +31,7 @@ import onlyWarn from "eslint-plugin-only-warn";
     },
   },
   {
-    ignores: ["dist/**"],
+    ignores: ["**/.next/**", "**/.venv/**", "**/dist/**", "**/node_modules/**"],
   },
   {
     ...pluginReact.configs.flat.recommended,
@@ -58,7 +58,7 @@ import onlyWarn from "eslint-plugin-only-warn";
     settings: { react: { version: "detect" } },
     rules: {
       ...pluginReactHooks.configs.recommended.rules,
-      // React scope no longer necessary with new JSX transform.
+      // 新版 JSX 转换不再需要 React 作用域。
       "react/react-in-jsx-scope": "off",
     },
   },

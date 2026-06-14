@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# Navigate to the agent directory
+# 切换到 agent 目录
 cd "$(dirname "$0")/../agent" || exit 1
 
-# Install dependencies and create virtual environment using uv
+# 使用 uv 安装依赖并创建虚拟环境
 uv sync
